@@ -170,11 +170,11 @@ entity: sensor.wind_speed
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `forecast_entity` | string | | A `weather.*` entity supplying the forecast. When set, future forecast columns are appended to the grid |
-| `forecast_type` | string | `"daily"` | `"daily"` appends future day columns with a forecast header row (condition icon + high/low); `"hourly"` fills the appended future day cells with hourly forecast temperatures |
 | `forecast_days` | number | `3` | Number of forecast days to append (1-7) |
 | `forecast_dim` | number | `0.5` | How much dimmer hourly forecast cells are than live data: `0` = no dimming, `1` = fully transparent. Only applies when `forecast_type: hourly` |
+| `forecast_entity` | string | | A `weather.*` entity supplying the forecast. When set, future forecast columns are appended to the grid |
 | `forecast_offset` | number | `0` | Added to every forecast temperature (daily high/low and hourly cells) before display and coloring, e.g. `-2` for a forecast that runs 2 degrees warmer than your sensor. Decimals allowed. Measured values are unchanged |
+| `forecast_type` | string | `"daily"` | `"daily"` appends future day columns with a forecast header row (condition icon + high/low); `"hourly"` fills the appended future day cells with hourly forecast temperatures |
 | `show_degree_symbol` | boolean | `true` | Show degree symbol in cells |
 | `unit` | string | auto-detect | Override unit (`"°F"`, `"°C"`) |
 
@@ -267,10 +267,10 @@ By default, cell colors snap to the nearest threshold. Set `interpolate_colors: 
 
 | Method | Description |
 |--------|-------------|
-| `rgb` | Linear RGB - simple, can produce muddy intermediate colors |
 | `gamma` | Gamma-corrected RGB - perceptually more uniform than linear |
 | `hsl` | HSL color space (default) - vibrant, takes shortest hue path |
 | `lab` | LAB color space - perceptually uniform, best for scientific use |
+| `rgb` | Linear RGB - simple, can produce muddy intermediate colors |
 
 ## License
 
