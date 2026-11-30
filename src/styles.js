@@ -15,6 +15,19 @@ export function createStyleElement() {
       position: relative;
     }
 
+    /* Fill mode (rows set in the Layout tab): the card takes the height of its section
+       slot and _updateFill sizes the cells to it. A slot too small for the smallest cells
+       is clipped by the overflow: hidden above, so nothing draws over the next card */
+    :host([fill]) {
+      display: block;
+      height: 100%;
+    }
+
+    :host([fill]) ha-card {
+      height: 100%;
+      box-sizing: border-box;
+    }
+
     /* Card header with title and navigation */
     .card-header {
       display: flex;
@@ -170,6 +183,12 @@ export function createStyleElement() {
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       letter-spacing: 0.1px;
+    }
+
+    /* Rows shorter than a line of label text: only every Nth label shows (_updateLabelFit).
+       The hidden ones keep their place so the rest stay level with their rows */
+    .time-label.thinned {
+      visibility: hidden;
     }
 
     /* Date headers row */

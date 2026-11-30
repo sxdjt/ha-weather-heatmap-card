@@ -1,6 +1,11 @@
 // Visual configuration editor for the Sensor Heatmap Card
 
 import { rgbaToHex } from './color-utils.js';
+import { fixedSectionRows } from './formatting.js';
+
+// Cell Height hint while the card fills rows set in the Layout tab (card fill mode)
+export const CELL_HEIGHT_FILL_HINT =
+  'Not used while the card has a set number of rows in the Layout tab: the cells fill that height instead.';
 
 // Unique per editor instance, so aria-describedby ids do not collide when two editors share a root
 let editorInstanceCount = 0;
@@ -134,6 +139,7 @@ export class SensorHeatmapCardEditor extends HTMLElement {
     if (this.content) {
       this._updateValues();
       this._updateFieldVisibility();
+      this._updateHints();
     }
   }
 
@@ -255,6 +261,15 @@ export class SensorHeatmapCardEditor extends HTMLElement {
 
     this._updateValues();
     this._updateFieldVisibility();
+    this._updateHints();
+  }
+
+  // Helper text that depends on the config. HA passes grid_options (the Layout tab) to
+  // setConfig, so the hint follows a rows change there.
+  _updateHints() {
+    const cellHeight = this.fields.cell_height?.input;
+    if (!cellHeight) return;
+    cellHeight.helper = fixedSectionRows(this._config) !== undefined ? CELL_HEIGHT_FILL_HINT : undefined;
   }
 
   // Show or hide conditional fields based on current card_type.

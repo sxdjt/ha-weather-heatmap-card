@@ -39,6 +39,8 @@ for (const key of ['document', 'HTMLElement', 'customElements', 'CustomEvent', '
   globalThis[key] = window[key];
 }
 globalThis.window = window;
+// Fill mode measures the card's children (_fillLeftover); bound, as the browser's is
+globalThis.getComputedStyle = window.getComputedStyle.bind(window);
 
 // Polling intervals and tooltip timers must not keep the run alive
 const realSetInterval = globalThis.setInterval;

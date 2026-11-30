@@ -134,7 +134,7 @@ entity: sensor.wind_speed
 | `card_type` | string | `"temperature"` | Card mode: `"temperature"`, `"windspeed"`, `"humidity"`, or `"generic"` |
 | `cell_font_size` | number/string | `11` | Cell font size in pixels (6-24) |
 | `cell_gap` | number/string | `2` | Gap between cells in pixels (0-20) |
-| `cell_height` | number/string | `36` | Cell height in pixels (10-200) |
+| `cell_height` | number/string | `36` | Cell height in pixels (10-200). Not used while the card has a set number of rows in a sections view (see [Card Height](#card-height)). In cells too short for their numbers (about 12px at the default font) the numbers are hidden, and when rows are shorter than a line of text only every other (or every Nth) time label is shown |
 | `cell_padding` | number/string | `2` | Padding inside cells in pixels (0-20) |
 | `cell_width` | number/string | `"1fr"` | Column width (1fr, auto, 60px, 25%, etc.); a number is pixels (10-500). This is the most a column takes: in a narrower card the columns shrink to fit, and when they get too narrow for their numbers the numbers are hidden (colors stay; the value is in the tooltip) |
 | `click_action` | string | `"more-info"` | Cell click: `"more-info"`, `"tooltip"`, or `"none"` |
@@ -254,6 +254,26 @@ color_thresholds:
 ### Wind Speed - Beaufort Scale
 
 Thresholds are automatically selected based on the detected unit (mph, km/h, m/s, or knots). Custom `color_thresholds` override auto-detection.
+
+## Card Height
+
+By default the card is as tall as its content. To line it up with the cards beside it in a
+sections view, give it a number of rows in the card's **Layout** tab (`grid_options.rows` in
+YAML). The card then fills exactly that height: the header, month, dates, legend and footer
+keep their size and the cells take the rest. While rows are set, `cell_height` is not used.
+
+```yaml
+type: custom:ha-weather-heatmap-card
+entity: sensor.outdoor_temperature
+grid_options:
+  columns: 12
+  rows: 8
+```
+
+Cells stay between 10px and 200px tall, the range `cell_height` allows. In a slot too short
+for 10px cells the card is cut off at the bottom of its slot (it never draws over the next
+card): give it more rows, or save space with `compact_header`, `show_footer: false` or
+`show_month_year: false`.
 
 ## Data Aggregation
 

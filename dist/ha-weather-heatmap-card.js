@@ -1,4 +1,4 @@
-/* Last modified: 28-Nov-2026 10:07 */
+/* Last modified: 30-Nov-2026 15:19 */
 // Card CSS styles
 
 /**
@@ -14,6 +14,19 @@ function createStyleElement() {
       padding: 0;
       overflow: hidden;
       position: relative;
+    }
+
+    /* Fill mode (rows set in the Layout tab): the card takes the height of its section
+       slot and _updateFill sizes the cells to it. A slot too small for the smallest cells
+       is clipped by the overflow: hidden above, so nothing draws over the next card */
+    :host([fill]) {
+      display: block;
+      height: 100%;
+    }
+
+    :host([fill]) ha-card {
+      height: 100%;
+      box-sizing: border-box;
     }
 
     /* Card header with title and navigation */
@@ -171,6 +184,12 @@ function createStyleElement() {
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       letter-spacing: 0.1px;
+    }
+
+    /* Rows shorter than a line of label text: only every Nth label shows (_updateLabelFit).
+       The hidden ones keep their place so the rest stay level with their rows */
+    .time-label.thinned {
+      visibility: hidden;
     }
 
     /* Date headers row */
@@ -1275,6 +1294,19 @@ function normalizeSize(value, defaultValue) {
 }
 
 /**
+ * Sections-view grid rows the user gave the card in the Layout tab, or undefined.
+ * The Layout tab writes grid_options.rows; before HA 2024.11 it wrote
+ * layout_options.grid_rows, which HA still honours. getGridOptions() asks for 'auto',
+ * so a number here can only have come from the user.
+ * @param {Object} config - Card config as Home Assistant passes it to setConfig
+ * @returns {number|undefined} - Positive row count, or undefined for automatic height
+ */
+function fixedSectionRows(config) {
+  const rows = config?.grid_options?.rows ?? config?.layout_options?.grid_rows;
+  return (Number.isFinite(rows) && rows > 0) ? rows : undefined;
+}
+
+/**
  * Get date key in format YYYY-MM-DD using LOCAL timezone.
  * @param {Date} date - Date object
  * @returns {string} - Date key string
@@ -1326,6 +1358,15 @@ function averageDirection(directions) {
 // Weather Heatmap Card - merged temperature and wind speed heatmap card
 
 
+// Fill mode (card sized by rows set in the Layout tab) keeps cells within the range
+// cell_height accepts, so it never draws a grid a user could not have configured.
+// A slot too small for the minimum is clipped by ha-card's overflow: hidden.
+const FILL_MIN_CELL_PX = 10;
+const FILL_MAX_CELL_PX = 200;
+// Fill stops adjusting once the grid is within this many px of filling the card, so
+// sub-pixel rounding cannot keep it going.
+const FILL_TOLERANCE_PX = 0.5;
+
 /**
  * Sensor Heatmap Card - displays temperature or wind speed history as a color-coded heatmap.
  * Supports card_type: 'temperature' (default) or 'windspeed'.
@@ -1367,6 +1408,13 @@ class SensorHeatmapCard extends HTMLElement {
     this._isLoading = false;
     this._error = null;
     this._interval = null;
+
+    // Fill mode: Home Assistant sets `layout` ('grid' in a sections view), the user sets
+    // rows in the Layout tab (_sectionRows), and _updateFill() finds the cell height
+    // that makes the card's content end at the bottom of its slot (_fillCellHeight).
+    this._layout = undefined;
+    this._sectionRows = undefined;
+    this._fillCellHeight = null;
 
     // Initialize Shadow DOM
     this.shadowRoot.appendChild(createStyleElement());
@@ -1617,9 +1665,36 @@ class SensorHeatmapCard extends HTMLElement {
       || { mean: 'average', min: 'min', max: 'max' }[config.statistic_type]
       || (card_type === 'windspeed' ? 'max' : 'average');
 
+    // Rows from the Layout tab; HA passes grid_options to setConfig with the rest
+    this._sectionRows = fixedSectionRows(config);
+    this._applyFillMode();
+
     if (this._hass) {
       this._clearAndSetInterval();
     }
+  }
+
+  // Set by Home Assistant: 'grid' in a sections view. Fill mode needs it, because in
+  // masonry HA ignores grid_options and the card must keep its own height.
+  get layout() {
+    return this._layout;
+  }
+
+  set layout(value) {
+    this._layout = value;
+    this._applyFillMode();
+  }
+
+  // Fill mode is on when the user set rows in the Layout tab of a sections view.
+  // Otherwise the slot follows the card's height (getGridOptions asks for 'auto').
+  _fills() {
+    return this._layout === 'grid' && this._sectionRows !== undefined;
+  }
+
+  // The `fill` host attribute switches on the CSS that stretches the card to its slot.
+  _applyFillMode() {
+    this.toggleAttribute('fill', this._fills());
+    this._updateFill();
   }
 
   _validRefreshInterval(value) {
@@ -1691,7 +1766,10 @@ class SensorHeatmapCard extends HTMLElement {
   // and enables proper full-width / custom-size support in the Layout tab.
   // rows: 'auto' makes the card exactly as tall as its content. The row estimate used
   // above for masonry missed a wrapped title, the month label, the date row and the
-  // footer, so the card below drew over this one (guide D7; same fix as heatmap #19)
+  // footer, so the card below drew over this one (guide D7; same fix as heatmap #19).
+  // Rows the user sets in the Layout tab still override 'auto'; the card then fills
+  // that height (fill mode, _updateFill). Before, it kept its own height and ran
+  // hundreds of px past a small slot (guide D7 rows sweep, 2026-11-30)
   getGridOptions() {
     return {
       columns: 12,
@@ -1705,9 +1783,13 @@ class SensorHeatmapCard extends HTMLElement {
       this._clearAndSetInterval();
     }
     // Columns shrink to fit the card; a resize can make them too narrow (or wide enough
-    // again) for their numbers. Guarded: the test environment has no ResizeObserver
+    // again) for their numbers. In fill mode a resize of the slot changes the cell height.
+    // Guarded: the test environment has no ResizeObserver
     if (typeof ResizeObserver !== 'undefined') {
-      this._resizeObserver = new ResizeObserver(() => this._updateValueFit());
+      this._resizeObserver = new ResizeObserver(() => {
+        this._updateFill();
+        this._updateValueFit();
+      });
       this._resizeObserver.observe(this);
     }
   }
@@ -1730,20 +1812,85 @@ class SensorHeatmapCard extends HTMLElement {
     const grid = this._content.querySelector('.data-grid');
     if (!grid) return;
     const width = grid.clientWidth;
+    const sizing = this._getEffectiveSizing();
+    const fontSize = parseFloat(sizing.cellFontSize);
+    const padding = parseFloat(sizing.cellPadding);
+    const cellHeight = parseFloat(sizing.cellHeight);
     let hide = false;
     // 0 = not laid out yet (hidden tab, first paint): keep the numbers
     if (width > 0) {
       const columns = this._processedData.dates.length;
-      const sizing = this._getEffectiveSizing();
       const gap = parseFloat(sizing.cellGap);
       const columnWidth = (width - gap * (columns - 1)) / columns;
       const texts = grid.parentElement.querySelectorAll('.cell .value, .forecast-high, .forecast-low');
       const widestChars = Math.max(0, ...[...texts].map((el) => el.textContent.trim().length));
       // Digits are about 0.6em wide; padding on both sides
-      const needed = widestChars * parseFloat(sizing.cellFontSize) * 0.6 + 2 * parseFloat(sizing.cellPadding);
-      hide = columnWidth < needed;
+      const needed = widestChars * fontSize * 0.6 + 2 * padding;
+      // Too short as well: digits are about 0.75em tall. Only the smallest cells (the
+      // 10-12px that cell_height and fill mode allow at the default font) lose them
+      const tooShort = cellHeight - 2 * padding < fontSize * 0.75;
+      hide = columnWidth < needed || tooShort;
     }
     this._content.classList.toggle('values-hidden', hide);
+    this._updateLabelFit(sizing, fontSize, cellHeight);
+  }
+
+  // Time labels are one per row, as tall as a cell. In short rows (small cell_height, or
+  // fill mode in a short slot) the text is taller than its row and runs into the next
+  // label, so only every Nth is shown; the rest keep their place, hidden
+  _updateLabelFit(sizing, fontSize, cellHeight) {
+    const pitch = cellHeight + parseFloat(sizing.cellGap);
+    // Text line of the label font (line-height: normal is about 1.2em)
+    const stride = Math.max(1, Math.ceil((fontSize * 1.2) / pitch));
+    this._content.querySelectorAll('.time-label').forEach((label, index) => {
+      label.classList.toggle('thinned', index % stride !== 0);
+    });
+  }
+
+  /*
+   * Fill mode: size the cells so the card's content ends exactly at the bottom of its
+   * slot. The slot height is fixed (rows from the Layout tab) and ha-card is stretched to
+   * it by CSS (:host([fill])); every row of the grid and of the time labels is one
+   * cell_height tall, so the leftover space divided by the row count is the change in
+   * cell height. Everything else (header, month, dates, legend, footer) keeps its size,
+   * so one step normally lands on it; a second checks. Cells stay within FILL_MIN_CELL_PX
+   * to FILL_MAX_CELL_PX. Applied in place, without rebuilding the card.
+   */
+  _updateFill() {
+    if (!this._fills() || !this._processedData) return;
+    const rows = this._processedData.rows.length;
+    if (rows < 1 || !this._content.querySelector('.data-grid')) return;
+    for (let pass = 0; pass < 2; pass++) {
+      const current = parseFloat(this._getEffectiveSizing().cellHeight);
+      const wanted = current + this._fillLeftover() / rows;
+      const target = Math.min(FILL_MAX_CELL_PX, Math.max(FILL_MIN_CELL_PX, wanted));
+      if (Math.abs(target - current) * rows < FILL_TOLERANCE_PX) return;
+      this._fillCellHeight = Math.round(target * 1000) / 1000;
+      this._applyCellHeight();
+    }
+  }
+
+  // Space left below the content inside ha-card (negative when the content runs past
+  // it). Out-of-flow children (loading bar, tooltip) do not take up space.
+  _fillLeftover() {
+    const card = this._content;
+    const top = card.getBoundingClientRect().top + card.clientTop;
+    let bottom = top;
+    for (const child of card.children) {
+      const style = getComputedStyle(child);
+      if (style.position === 'absolute' || style.position === 'fixed' || style.display === 'none') continue;
+      bottom = Math.max(bottom, child.getBoundingClientRect().bottom + (parseFloat(style.marginBottom) || 0));
+    }
+    return (top + card.clientHeight) - bottom;
+  }
+
+  // Write the current cell height to the grid (the time labels read --cell-height)
+  _applyCellHeight() {
+    const cellHeight = this._getEffectiveSizing().cellHeight;
+    this._content.style.setProperty('--cell-height', cellHeight);
+    const dataGrid = this._content.querySelector('.data-grid');
+    if (dataGrid) dataGrid.style.gridAutoRows = cellHeight;
+    this._updateValueFit();
   }
 
   _clearAndSetInterval() {
@@ -2553,6 +2700,8 @@ class SensorHeatmapCard extends HTMLElement {
         dataGrid.style.gridTemplateColumns = `repeat(${columnCount}, ${columnTrack})`;
       }
       this._updateValueFit();
+      // The content was just rebuilt (new data, navigation, a toggle): refit it to the slot
+      this._updateFill();
     }
 
     // Put focus back on the same control. A nav button can come back disabled (Next at
@@ -3138,8 +3287,10 @@ class SensorHeatmapCard extends HTMLElement {
   }
 
   _getEffectiveSizing() {
+    // In fill mode the measured height wins over cell_height, once measured
+    const filled = this._fills() && this._fillCellHeight !== null;
     return {
-      cellHeight: normalizeSize(this._config.cell_height, '36px'),
+      cellHeight: filled ? `${this._fillCellHeight}px` : normalizeSize(this._config.cell_height, '36px'),
       cellWidth: normalizeSize(this._config.cell_width, '1fr'),
       cellPadding: normalizeSize(this._config.cell_padding, '2px'),
       cellGap: normalizeSize(this._config.cell_gap, '2px'),
@@ -3150,6 +3301,10 @@ class SensorHeatmapCard extends HTMLElement {
 
 // Visual configuration editor for the Sensor Heatmap Card
 
+
+// Cell Height hint while the card fills rows set in the Layout tab (card fill mode)
+const CELL_HEIGHT_FILL_HINT =
+  'Not used while the card has a set number of rows in the Layout tab: the cells fill that height instead.';
 
 // Unique per editor instance, so aria-describedby ids do not collide when two editors share a root
 let editorInstanceCount = 0;
@@ -3283,6 +3438,7 @@ class SensorHeatmapCardEditor extends HTMLElement {
     if (this.content) {
       this._updateValues();
       this._updateFieldVisibility();
+      this._updateHints();
     }
   }
 
@@ -3404,6 +3560,15 @@ class SensorHeatmapCardEditor extends HTMLElement {
 
     this._updateValues();
     this._updateFieldVisibility();
+    this._updateHints();
+  }
+
+  // Helper text that depends on the config. HA passes grid_options (the Layout tab) to
+  // setConfig, so the hint follows a rows change there.
+  _updateHints() {
+    const cellHeight = this.fields.cell_height?.input;
+    if (!cellHeight) return;
+    cellHeight.helper = fixedSectionRows(this._config) !== undefined ? CELL_HEIGHT_FILL_HINT : undefined;
   }
 
   // Show or hide conditional fields based on current card_type.

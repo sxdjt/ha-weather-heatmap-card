@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- The card fills the height of its slot when it has a set number of rows in a sections view. Set rows in the card's Layout tab (`grid_options.rows` in YAML) and the card is exactly that tall, so it lines up with the cards beside it: the cells take whatever the header, month, dates, legend and footer leave. Before, the rows were ignored: the card kept its own height and ran past a small slot (a default card is about 750-820px, so at 2 rows it drew about 700px over the cards below) or left a gap under a large one. Cells stay within 10-200px, the range `cell_height` allows; a slot too short for 10px cells is cut off at its bottom edge. While rows are set, `cell_height` is not used, and the visual editor says so under Cell Height. Without set rows the card still takes the height of its content.
+
+### Fixed
+
+- In short cells (a `cell_height` of 10-12px at the default font size) the numbers were cut off inside the cell. They are now hidden, as they already were in columns too narrow for them; the value stays in the tooltip and the cell's label for screen readers.
+- Time labels overlapped when rows were shorter than a line of text (`cell_height` of about 11px or less). Only every other label (or every Nth) is shown then; the rest keep their place, so the labels stay level with their rows.
+
 ## 2026.11.28 (2026-11-28)
 
 Stable release of the 2026.11.26-beta.1 pre-release (details in its entry below). The README option tables now list required options first, then the rest A-Z.

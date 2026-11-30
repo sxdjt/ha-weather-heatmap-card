@@ -89,6 +89,19 @@ export function normalizeSize(value, defaultValue) {
 }
 
 /**
+ * Sections-view grid rows the user gave the card in the Layout tab, or undefined.
+ * The Layout tab writes grid_options.rows; before HA 2024.11 it wrote
+ * layout_options.grid_rows, which HA still honours. getGridOptions() asks for 'auto',
+ * so a number here can only have come from the user.
+ * @param {Object} config - Card config as Home Assistant passes it to setConfig
+ * @returns {number|undefined} - Positive row count, or undefined for automatic height
+ */
+export function fixedSectionRows(config) {
+  const rows = config?.grid_options?.rows ?? config?.layout_options?.grid_rows;
+  return (Number.isFinite(rows) && rows > 0) ? rows : undefined;
+}
+
+/**
  * Get date key in format YYYY-MM-DD using LOCAL timezone.
  * @param {Date} date - Date object
  * @returns {string} - Date key string
