@@ -1,4 +1,4 @@
-/* Last modified: 30-Nov-2026 15:19 */
+/* Last modified: 30-Nov-2026 15:47 */
 // Card CSS styles
 
 /**
@@ -812,7 +812,7 @@ function getWeatherConditionIcon(condition) {
 }
 
 // Card version
-const VERSION = '2026.11.28';
+const VERSION = '2026.11.30';
 
 // Color parsing, interpolation, and utility functions
 

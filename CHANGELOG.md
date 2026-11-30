@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026.11.30 (2026-11-30)
+
 ### Added
 
 - The card fills the height of its slot when it has a set number of rows in a sections view. Set rows in the card's Layout tab (`grid_options.rows` in YAML) and the card is exactly that tall, so it lines up with the cards beside it: the cells take whatever the header, month, dates, legend and footer leave. Before, the rows were ignored: the card kept its own height and ran past a small slot (a default card is about 750-820px, so at 2 rows it drew about 700px over the cards below) or left a gap under a large one. Cells stay within 10-200px, the range `cell_height` allows; a slot too short for 10px cells is cut off at its bottom edge. While rows are set, `cell_height` is not used, and the visual editor says so under Cell Height. Without set rows the card still takes the height of its content.
